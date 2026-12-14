@@ -1,0 +1,98 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: false
+      - run: uv sync --frozen --all-groups
+      - run: make lint
+      - run: make test
+      - run: make auditoria
+
+  secretos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  integracion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+        env:
+          # Contenedor efímero del runner, solo accesible desde este job.
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      ERP_HOST: localhost
+      DWH_HOST: localhost
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: false
+      - run: uv sync --frozen --all-groups
+      - name: Inicializar bases
+        run: |
+          sh scripts/generar-secretos.sh
+          psql -c "CREATE DATABASE erp" -c "CREATE DATABASE dwh"
+          POSTGRES_USER=postgres POSTGRES_DB=erp SECRETS_DIR=secrets SQL_DIR=db/erp/sql sh db/erp/init.sh
+          POSTGRES_USER=postgres POSTGRES_DB=dwh SECRETS_DIR=secrets SQL_DIR=db/dwh/sql sh db/dwh/init.sh
+      - name: Generar datos
+        run: uv run erp-seed
+        env:
+          ERP_USER: erp_app
+          ERP_PASSWORD_FILE: secrets/erp_app_password
+      - name: ETL
+        run: uv run erp-etl
+        env:
+          ERP_USER: etl_reader
+          ERP_PASSWORD_FILE: secrets/erp_etl_password
+          DWH_USER: etl_loader
+          DWH_PASSWORD_FILE: secrets/dwh_loader_password
+      - name: dbt build
+        working-directory: dbt
+        run: DBT_PASSWORD="$(cat ../secrets/dwh_dbt_password)" uv run dbt build --profiles-dir .
+      - name: Pruebas de integración
+        run: uv run pytest -m integration
+        env:
+          DWH_USER: mcp_reader
+          DWH_PASSWORD_FILE: secrets/dwh_mcp_password

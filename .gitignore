@@ -1,0 +1,14 @@
+secrets/
+.env
+*.log
+
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+
+dbt/target/
+dbt/logs/
+dbt/.user.yml

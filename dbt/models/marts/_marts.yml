@@ -1,0 +1,57 @@
+version: 2
+
+models:
+  - name: dim_cliente
+    description: Maestro de clientes.
+    columns:
+      - name: cliente_id
+        data_tests: [unique, not_null]
+
+  - name: dim_articulo
+    description: Maestro de artículos.
+    columns:
+      - name: articulo_id
+        data_tests: [unique, not_null]
+
+  - name: fct_ventas
+    description: Ventas por renglón de factura, netas de IVA.
+    columns:
+      - name: cliente_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_cliente'), field: cliente_id}}
+      - name: articulo_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_articulo'), field: articulo_id}}
+      - name: cantidad
+        data_tests: [not_null]
+
+  - name: fct_cuenta_corriente
+    description: Movimientos de cuenta corriente.
+    columns:
+      - name: movimiento_id
+        data_tests: [unique, not_null]
+      - name: tipo
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["factura", "nota de crédito", "recibo"]
+      - name: cliente_id
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_cliente'), field: cliente_id}}
+
+  - name: fct_comprobantes_abiertos
+    description: Facturas con saldo pendiente, con imputación FIFO de pagos.
+    columns:
+      - name: comprobante
+        data_tests: [unique, not_null]
+
+  - name: cliente_estado_credito
+    description: Estado de crédito por cliente.
+    columns:
+      - name: cliente_id
+        data_tests: [unique, not_null]
+
+  - name: fct_stock
+    description: Stock actual por artículo y depósito.

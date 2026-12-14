@@ -1,0 +1,19 @@
+# Política de crédito para pedidos en cuenta corriente.
+# El servidor solo recomienda: la decisión final la toma una persona.
+
+version: 1
+
+# Clientes con menos antigüedad pasan a revisión.
+antiguedad_minima_dias: 90
+
+# Deuda vencida hace más de estos días: se rechaza el pedido...
+max_dias_vencido: 30
+# ...salvo que el monto sea menor a esta tolerancia (redondeos, diferencias de cambio).
+tolerancia_vencido: 50000
+
+# Uso del límite contando el pedido nuevo: (saldo + pedido) / límite.
+uso_limite_revisar: 0.85
+uso_limite_rechazar: 1.10
+
+# Pedidos por encima de este importe siempre los revisa una persona.
+importe_revision_manual: 5000000

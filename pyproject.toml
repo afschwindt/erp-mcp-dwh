@@ -1,0 +1,57 @@
+[project]
+name = "erp-mcp-dwh"
+version = "0.1.0"
+description = "ERP -> data warehouse -> servidor MCP de solo lectura. Demo con datos ficticios."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "mcp==1.30.0",
+    "psycopg[binary]==3.3.10",
+    "pydantic==2.14.4",
+    "pyyaml==6.0.4",
+]
+
+[project.scripts]
+erp-seed = "erpdemo.seed:main"
+erp-etl = "erpdemo.etl:main"
+erp-mcp = "erpdemo.server:main"
+
+[dependency-groups]
+dev = [
+    "bandit==1.9.4",
+    "pip-audit==2.10.1",
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+]
+dbt = [
+    "dbt-core==1.12.8",
+    "dbt-postgres==1.11.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "erpdemo"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: requiere el DWH cargado (make demo)"]
+addopts = "-m 'not integration'"
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]

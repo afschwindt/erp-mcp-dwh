@@ -1,0 +1,15 @@
+# La contraseña llega por variable de entorno (ver Makefile y docker-compose.yml).
+erp_dwh:
+  target: dwh
+  outputs:
+    dwh:
+      type: postgres
+      host: "{{ env_var('DWH_HOST', 'localhost') }}"
+      port: "{{ env_var('DWH_PORT', '5432') | as_number }}"
+      dbname: "{{ env_var('DWH_DB', 'dwh') }}"
+      user: "{{ env_var('DBT_USER', 'dbt_runner') }}"
+      password: "{{ env_var('DBT_PASSWORD') }}"
+      sslmode: "{{ env_var('DWH_SSLMODE', 'prefer') }}"
+      schema: staging
+      threads: 4
+      connect_timeout: 10

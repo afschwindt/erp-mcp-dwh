@@ -1,0 +1,135 @@
+name: erp-mcp-dwh
+
+# Las bases no publican puertos y viven en redes internas sin salida a internet.
+# El servidor MCP solo alcanza la red del DWH: no tiene ruta hacia el ERP.
+
+x-endurecido: &endurecido
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+  pids_limit: 128
+  mem_limit: 512m
+
+x-postgres: &postgres
+  image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+  read_only: true
+  tmpfs: ["/tmp", "/var/run/postgresql"]
+  shm_size: 128m
+  pids_limit: 256
+  mem_limit: 1g
+  restart: unless-stopped
+
+x-app: &app
+  <<: *endurecido
+  build: {context: ., target: app}
+  image: erp-mcp-dwh/app:local
+  profiles: [jobs]
+
+services:
+  erp-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: erp
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/erp_admin_password
+    secrets: [erp_admin_password, erp_app_password, erp_etl_password]
+    volumes:
+      - erp-data:/var/lib/postgresql/data
+      - ./db/erp:/docker-entrypoint-initdb.d:ro
+    networks: [erp]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "erp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  dwh-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: dwh
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/dwh_admin_password
+    secrets: [dwh_admin_password, dwh_loader_password, dwh_dbt_password, dwh_mcp_password]
+    volumes:
+      - dwh-data:/var/lib/postgresql/data
+      - ./db/dwh:/docker-entrypoint-initdb.d:ro
+    networks: [dwh]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "dwh"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  seed:
+    <<: *app
+    command: ["erp-seed"]
+    environment:
+      ERP_HOST: erp-db
+      ERP_USER: erp_app
+      ERP_PASSWORD_FILE: /run/secrets/erp_app_password
+    secrets: [erp_app_password]
+    networks: [erp]
+    depends_on: {erp-db: {condition: service_healthy}}
+
+  etl:
+    <<: *app
+    command: ["erp-etl"]
+    environment:
+      ERP_HOST: erp-db
+      ERP_USER: etl_reader
+      ERP_PASSWORD_FILE: /run/secrets/erp_etl_password
+      DWH_HOST: dwh-db
+      DWH_USER: etl_loader
+      DWH_PASSWORD_FILE: /run/secrets/dwh_loader_password
+    secrets: [erp_etl_password, dwh_loader_password]
+    networks: [erp, dwh]
+    depends_on:
+      erp-db: {condition: service_healthy}
+      dwh-db: {condition: service_healthy}
+
+  dbt:
+    <<: *endurecido
+    build: {context: ., target: dbt}
+    image: erp-mcp-dwh/dbt:local
+    profiles: [jobs]
+    command: ["sh", "-c", "DBT_PASSWORD=\"$$(cat /run/secrets/dwh_dbt_password)\" exec dbt build"]
+    environment:
+      DWH_HOST: dwh-db
+      DBT_USER: dbt_runner
+    secrets: [dwh_dbt_password]
+    networks: [dwh]
+    depends_on: {dwh-db: {condition: service_healthy}}
+
+  mcp:
+    <<: *app
+    command: ["erp-mcp"]
+    stdin_open: true
+    mem_limit: 256m
+    environment:
+      DWH_HOST: dwh-db
+      DWH_USER: mcp_reader
+      DWH_PASSWORD_FILE: /run/secrets/dwh_mcp_password
+    secrets: [dwh_mcp_password]
+    networks: [dwh]
+    depends_on: {dwh-db: {condition: service_healthy}}
+
+networks:
+  erp: {internal: true}
+  dwh: {internal: true}
+
+volumes:
+  erp-data:
+  dwh-data:
+
+secrets:
+  erp_admin_password: {file: ./secrets/erp_admin_password}
+  erp_app_password: {file: ./secrets/erp_app_password}
+  erp_etl_password: {file: ./secrets/erp_etl_password}
+  dwh_admin_password: {file: ./secrets/dwh_admin_password}
+  dwh_loader_password: {file: ./secrets/dwh_loader_password}
+  dwh_dbt_password: {file: ./secrets/dwh_dbt_password}
+  dwh_mcp_password: {file: ./secrets/dwh_mcp_password}

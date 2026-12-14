@@ -1,0 +1,17 @@
+version: 2
+
+sources:
+  - name: erp
+    schema: raw
+    description: Copia de las tablas del ERP que mantiene el proceso de extracción.
+    loaded_at_field: _cargado_en
+    freshness:
+      warn_after: {count: 26, period: hour}
+      error_after: {count: 50, period: hour}
+    tables:
+      - name: cli_maestro
+      - name: art_maestro
+      - name: vta_cabecera
+      - name: vta_detalle
+      - name: cc_movimientos
+      - name: stk_saldos
