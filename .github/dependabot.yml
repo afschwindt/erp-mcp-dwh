@@ -6,12 +6,23 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    ignore:
+      # Las versiones mayores rompen compatibilidad: se migran a mano.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
   - package-ecosystem: docker
     directory: /
     schedule: {interval: weekly}
+    ignore:
+      # pyproject.toml admite Python < 3.14: el cambio de versión va junto con ese archivo.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: docker-compose
     directory: /
     schedule: {interval: weekly}
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
