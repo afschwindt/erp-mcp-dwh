@@ -3,7 +3,7 @@ import inspect
 from datetime import date
 
 import pytest
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 from psycopg import sql
 
 from erpdemo import server
@@ -44,13 +44,13 @@ def herramientas():
 
 def test_todas_las_herramientas_son_de_solo_lectura():
     for h in herramientas():
-        assert h.annotations.readOnlyHint is True, h.name
-        assert h.annotations.openWorldHint is False, h.name
+        assert h.annotations.read_only_hint is True, h.name
+        assert h.annotations.open_world_hint is False, h.name
 
 
 def test_ninguna_herramienta_acepta_sql():
     for h in herramientas():
-        props = set(h.inputSchema.get("properties", {}))
+        props = set(h.input_schema.get("properties", {}))
         assert not props & {"sql", "query", "consulta", "tabla"}, h.name
 
 

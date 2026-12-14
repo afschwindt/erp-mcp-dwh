@@ -64,7 +64,7 @@ def test_servidor_por_stdio():
             nombres = {h.name for h in (await s.list_tools()).tools}
             assert "evaluar_pedido" in nombres
             res = await s.call_tool("clientes_con_deuda_vencida", {"dias_minimos": 30})
-            assert not res.isError
-            assert res.structuredContent["clientes_total"] >= 1
+            assert not res.is_error
+            assert res.structured_content["clientes_total"] >= 1
 
     asyncio.run(sesion())
