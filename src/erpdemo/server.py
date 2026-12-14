@@ -18,8 +18,8 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 import psycopg
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from psycopg import sql
 from pydantic import Field
@@ -39,9 +39,9 @@ evaluar_pedido devuelve una recomendación según la política de crédito: no a
 ni registra nada en el ERP.
 """
 
-mcp = FastMCP("erp-dwh", instructions=INSTRUCCIONES)
+mcp = MCPServer("erp-dwh", instructions=INSTRUCCIONES, log_level="WARNING")
 
-_SOLO_LECTURA = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
+_SOLO_LECTURA = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
 _MAX_RANGO_DIAS = 3 * 366
 
 
