@@ -100,6 +100,14 @@ Reiniciá Claude Desktop y probá con preguntas como:
 - ¿A qué proveedores les debemos facturas vencidas?
 - Armame el estado de resultados de este año por mes.
 
+## Probarlo sin instalar nada
+
+En [`demo-remota/`](demo-remota) hay una versión del servidor MCP pensada para
+publicarse en Cloudflare Workers, con una copia fija de los datos en D1 (SQLite).
+Tiene las mismas herramientas, también de solo lectura, y se agrega en Claude como
+conector con una URL. El consumo de Claude corre por cuenta de quien pregunta.
+El README de esa carpeta explica cómo publicarla.
+
 ## Herramientas
 
 | Herramienta | Qué hace |
