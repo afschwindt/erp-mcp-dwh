@@ -1,4 +1,4 @@
-# erp-mcp-dwh
+﻿# erp-mcp-dwh
 
 Cómo conectar los datos de un ERP a Claude sin darle acceso directo a la base:
 extracción incremental a un data warehouse, modelado con dbt y un servidor MCP
