@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 _log = logging.getLogger("erp-mcp.audit")
-_MAX_TEXTO = 200
+_MAX_TEXTO = 2000
 
 
 def configurar() -> None:

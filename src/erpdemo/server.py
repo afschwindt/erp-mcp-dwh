@@ -1,9 +1,14 @@
 """Servidor MCP de solo lectura sobre el data warehouse.
 
-No hay una herramienta de "SQL libre": cada herramienta es una consulta
-parametrizada sobre el esquema marts, con límites de filas y validación de
-argumentos. El modelo puede combinar herramientas, pero no puede leer nada
-que no esté expuesto acá.
+Dos niveles de acceso:
+
+- Herramientas específicas para lo que se consulta todos los días y para lo que
+  tiene reglas de negocio (crédito, deuda vencida, ventas). Cada una es una
+  consulta parametrizada y probada.
+- consultar_sql, para todo lo demás: SELECT sobre las vistas de staging (los datos
+  extraídos del ERP, con nombres claros) y las tablas de marts. La consulta se
+  valida antes de enviarla (sqlguard) y corre con un rol que solo puede leer
+  esos dos esquemas, en transacciones de solo lectura, con timeout y límite de filas.
 """
 
 from __future__ import annotations
@@ -24,17 +29,21 @@ from mcp.types import ToolAnnotations
 from psycopg import sql
 from pydantic import Field
 
-from erpdemo import audit
+from erpdemo import audit, sqlguard
 from erpdemo.config import ConfigError, db_from_env
 from erpdemo.db import Dwh
 from erpdemo.policy import EstadoCliente, Politica, cargar_politica, evaluar
 
 INSTRUCCIONES = """\
-Datos comerciales de una distribuidora (ventas, cuenta corriente, stock), copiados
-del ERP una vez por día. Importes en pesos argentinos; las ventas son netas de IVA.
+Datos de una distribuidora copiados del ERP una vez por día: ventas, compras,
+clientes, proveedores, cuentas corrientes, tesorería (cobranzas, pagos, medios de
+pago, bancos), contabilidad (plan de cuentas, asientos) y stock. Importes en pesos
+argentinos; ventas y compras netas de IVA salvo que se indique.
+Usá primero las herramientas específicas. Para cualquier otra pregunta, mirá qué hay
+con describir_datos y consultá con consultar_sql (solo SELECT, PostgreSQL).
 Usá buscar_clientes para obtener el código de un cliente a partir de su nombre.
-Si una respuesta viene con "truncado": true, decilo. Si un dato no está en las
-herramientas, decí que no lo tenés en lugar de estimarlo.
+Si una respuesta viene con "truncado": true, decilo. Si un dato no está disponible,
+decilo en lugar de estimarlo.
 evaluar_pedido devuelve una recomendación según la política de crédito: no aprueba
 ni registra nada en el ERP.
 """
@@ -48,6 +57,7 @@ _MAX_RANGO_DIAS = 3 * 366
 class _Contexto:
     dwh: Dwh
     politica: Politica
+    permitidas: frozenset[str] | None = None
 
 
 ctx = _Contexto()
@@ -289,6 +299,109 @@ def stock_disponible(
         max_filas=limite,
     )
     return {"filas": filas, "truncado": truncado}
+
+
+_RELACIONES = (
+    "SELECT n.nspname AS esquema, c.relname AS nombre, "
+    "CASE c.relkind WHEN 'v' THEN 'vista' ELSE 'tabla' END AS tipo, "
+    "obj_description(c.oid, 'pg_class') AS descripcion "
+    "FROM pg_catalog.pg_class AS c JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace "
+    "WHERE n.nspname IN ('marts', 'staging') AND c.relkind IN ('r', 'v', 'm') "
+    "AND has_table_privilege(c.oid, 'SELECT') "
+    "ORDER BY 1, 2"
+)
+
+
+def _permitidas() -> frozenset[str]:
+    if ctx.permitidas is None:
+        filas, _ = ctx.dwh.consultar(_RELACIONES, max_filas=500)
+        nombres = {f["nombre"] for f in filas} | {f"{f['esquema']}.{f['nombre']}" for f in filas}
+        ctx.permitidas = frozenset(nombres)
+    return ctx.permitidas
+
+
+@herramienta
+def describir_datos(
+    tabla: Annotated[
+        str | None,
+        Field(
+            pattern=r"^([a-z_]+\.)?[a-z0-9_]+$",
+            description="Nombre de una tabla o vista para ver sus columnas. Vacío: lista todas.",
+        ),
+    ] = None,
+) -> dict[str, Any]:
+    """Lista las tablas y vistas disponibles para consultar_sql, con su descripción.
+    Con `tabla`, devuelve sus columnas, tipos y descripciones.
+
+    staging: los datos extraídos del ERP, uno a uno, con nombres claros.
+    marts: modelos calculados (dimensiones, hechos, saldos, estado de crédito).
+    """
+    if tabla is None:
+        filas, truncado = ctx.dwh.consultar(_RELACIONES, max_filas=500)
+        return {"filas": filas, "truncado": truncado}
+    esquema, _, nombre = tabla.rpartition(".")
+    esquemas = [esquema] if esquema else ["marts", "staging"]
+    filas, truncado = ctx.dwh.consultar(
+        "SELECT n.nspname AS esquema, a.attname AS columna, "
+        "format_type(a.atttypid, a.atttypmod) AS tipo, "
+        "col_description(a.attrelid, a.attnum) AS descripcion "
+        "FROM pg_catalog.pg_attribute AS a "
+        "JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid "
+        "JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = ANY(%(esquemas)s) AND n.nspname IN ('marts', 'staging') "
+        "AND c.relname = %(nombre)s AND a.attnum > 0 AND NOT a.attisdropped "
+        "AND has_table_privilege(c.oid, 'SELECT') "
+        "ORDER BY n.nspname, a.attnum",
+        {"esquemas": esquemas, "nombre": nombre},
+        max_filas=200,
+    )
+    if not filas:
+        raise ToolError(f"No existe la tabla {tabla}. Llamá a describir_datos sin argumentos.")
+    return {"tabla": tabla, "filas": filas, "truncado": truncado}
+
+
+@herramienta
+def consultar_sql(
+    sql: Annotated[
+        str,
+        Field(
+            min_length=10,
+            max_length=sqlguard.MAX_LARGO,
+            description="Una consulta SELECT o WITH ... SELECT de PostgreSQL.",
+        ),
+    ],
+    limite: Annotated[int, Field(ge=1, le=500)] = 200,
+) -> dict[str, Any]:
+    """Ejecuta una consulta de solo lectura sobre las tablas de staging y marts.
+
+    Usala cuando ninguna otra herramienta responde la pregunta. Antes, mirá las
+    tablas y columnas con describir_datos. Una sola consulta SELECT; sin funciones
+    del sistema (pg_*); máximo 500 filas y 5 segundos. Las tablas se pueden nombrar
+    con o sin esquema (marts.dim_cliente o dim_cliente).
+    """
+    try:
+        consulta = sqlguard.validar(sql, _permitidas())
+    except sqlguard.ConsultaRechazada as exc:
+        raise ToolError(str(exc)) from None
+    try:
+        columnas, filas, truncado = ctx.dwh.consultar_sql(consulta, limite)
+    except psycopg.errors.QueryCanceled:
+        raise ToolError("La consulta tardó más de 5 segundos. Simplificala o filtrá más.") from None
+    except psycopg.errors.InsufficientPrivilege:
+        raise ToolError("La consulta intenta leer datos que no están disponibles.") from None
+    except (
+        psycopg.errors.SyntaxError,
+        psycopg.errors.UndefinedColumn,
+        psycopg.errors.UndefinedFunction,
+        psycopg.errors.DatatypeMismatch,
+        psycopg.errors.InvalidTextRepresentation,
+        psycopg.errors.GroupingError,
+        psycopg.errors.AmbiguousColumn,
+        psycopg.errors.DivisionByZero,
+    ) as exc:
+        # Errores de la consulta en sí: se devuelven para que el modelo la corrija.
+        raise ToolError(f"Error en la consulta: {exc.diag.message_primary}") from None
+    return {"columnas": columnas, "filas": filas, "truncado": truncado}
 
 
 @herramienta

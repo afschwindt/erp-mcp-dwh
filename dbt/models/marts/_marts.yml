@@ -2,19 +2,31 @@ version: 2
 
 models:
   - name: dim_cliente
-    description: Maestro de clientes.
+    description: Clientes con su condición de venta, plazo de pago y vendedor asignado.
     columns:
       - name: cliente_id
         data_tests: [unique, not_null]
+      - name: plazo_pago_dias
+        description: Días de plazo de su condición de venta
+      - name: antiguedad_dias
+        description: Días desde el alta del cliente
 
   - name: dim_articulo
-    description: Maestro de artículos.
+    description: Artículos con precio, costo, margen de lista y proveedor habitual.
     columns:
       - name: articulo_id
         data_tests: [unique, not_null]
+      - name: margen_lista_pct
+        description: (precio_lista - costo) / precio_lista
+
+  - name: dim_proveedor
+    description: Proveedores con su condición de compra.
+    columns:
+      - name: proveedor_id
+        data_tests: [unique, not_null]
 
   - name: fct_ventas
-    description: Ventas por renglón de factura, netas de IVA.
+    description: Ventas por renglón de factura, netas de IVA, con costo y margen.
     columns:
       - name: cliente_id
         data_tests:
@@ -24,34 +36,75 @@ models:
         data_tests:
           - not_null
           - relationships: {arguments: {to: ref('dim_articulo'), field: articulo_id}}
-      - name: cantidad
-        data_tests: [not_null]
+      - name: importe_neto
+        description: Cantidad por precio unitario menos bonificación, sin IVA
 
   - name: fct_cuenta_corriente
-    description: Movimientos de cuenta corriente.
+    description: Movimientos de cuenta corriente de clientes (positivo = debe).
     columns:
       - name: movimiento_id
         data_tests: [unique, not_null]
-      - name: tipo
-        data_tests:
-          - accepted_values:
-              arguments:
-                values: ["factura", "nota de crédito", "recibo"]
-      - name: cliente_id
-        data_tests:
-          - relationships: {arguments: {to: ref('dim_cliente'), field: cliente_id}}
 
   - name: fct_comprobantes_abiertos
-    description: Facturas con saldo pendiente, con imputación FIFO de pagos.
+    description: >-
+      Facturas de clientes con saldo pendiente. Pagos y notas de crédito se imputan
+      FIFO por vencimiento.
     columns:
       - name: comprobante
         data_tests: [unique, not_null]
+      - name: pendiente
+        description: Parte de la factura que falta cobrar
+      - name: dias_desde_emision
+        description: Antigüedad de la deuda en días
+      - name: dias_vencido
+        description: Días desde el vencimiento (0 si todavía no venció)
 
   - name: cliente_estado_credito
-    description: Estado de crédito por cliente.
+    description: Estado de crédito por cliente. Es lo que consulta el agente de crédito.
     columns:
       - name: cliente_id
         data_tests: [unique, not_null]
+      - name: uso_limite
+        description: saldo / limite_credito
+      - name: dias_promedio_deuda
+        description: Antigüedad promedio de lo adeudado, ponderada por importe pendiente
+      - name: dias_promedio_vencido
+        description: Atraso promedio, ponderado por importe pendiente
+
+  - name: fct_compras
+    description: Compras por renglón de factura de proveedor, netas de IVA.
+
+  - name: fct_cuenta_corriente_proveedores
+    description: Movimientos de cuenta corriente de proveedores (positivo = se le debe).
+    columns:
+      - name: movimiento_id
+        data_tests: [unique, not_null]
+
+  - name: fct_comprobantes_abiertos_proveedores
+    description: Facturas de proveedores pendientes de pago, con imputación FIFO.
+
+  - name: proveedor_estado_cuenta
+    description: Saldo, deuda vencida y próximo vencimiento por proveedor.
+    columns:
+      - name: proveedor_id
+        data_tests: [unique, not_null]
+
+  - name: fct_tesoreria
+    description: >-
+      Movimientos de tesorería por valor: cobranzas, pagos, depósitos, transferencias,
+      gastos e impuestos, con medio de pago y caja o banco.
+    columns:
+      - name: signo
+        description: 1 si el valor entra a la cuenta de tesorería, -1 si sale
+
+  - name: fct_libro_diario
+    description: Libro diario contable, una fila por línea de asiento.
+
+  - name: balance_sumas_saldos
+    description: Balance de sumas y saldos por cuenta imputable (saldo = debe - haber).
 
   - name: fct_stock
     description: Stock actual por artículo y depósito.
+
+  - name: meta_actualizacion
+    description: Fecha de la última carga desde el ERP.

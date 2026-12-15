@@ -34,88 +34,81 @@ class Tabla:
     columnas: tuple[str, ...]
 
 
+# fmt: off
 TABLAS = (
-    Tabla(
-        "cli_maestro",
-        ("cod_cli",),
-        (
-            "cod_cli",
-            "razon_social",
-            "provincia",
-            "cond_iva",
-            "limite_credito",
-            "cond_pago_dias",
-            "activo",
-            "fecha_alta",
-            "fecha_mod",
-        ),
-    ),
-    Tabla(
-        "art_maestro",
-        ("cod_art",),
-        (
-            "cod_art",
-            "descripcion",
-            "rubro",
-            "precio_lista",
-            "costo",
-            "activo",
-            "fecha_mod",
-        ),
-    ),
-    Tabla(
-        "vta_cabecera",
-        ("nro_comp",),
-        (
-            "nro_comp",
-            "tipo_comp",
-            "cod_cli",
-            "fecha_emision",
-            "fecha_vto",
-            "total",
-            "anulado",
-            "fecha_mod",
-        ),
-    ),
-    Tabla(
-        "vta_detalle",
-        ("nro_comp", "renglon"),
-        (
-            "nro_comp",
-            "renglon",
-            "cod_art",
-            "cantidad",
-            "precio_unit",
-            "bonif_pct",
-            "costo_unit",
-            "fecha_mod",
-        ),
-    ),
-    Tabla(
-        "cc_movimientos",
-        ("id_mov",),
-        (
-            "id_mov",
-            "cod_cli",
-            "fecha",
-            "tipo_mov",
-            "nro_comp",
-            "importe",
-            "fecha_vto",
-            "fecha_mod",
-        ),
-    ),
-    Tabla(
-        "stk_saldos",
-        ("cod_art", "cod_dep"),
-        (
-            "cod_art",
-            "cod_dep",
-            "cantidad",
-            "fecha_mod",
-        ),
-    ),
+    Tabla("cnt_plan_cuentas", ("cod_cuenta",), (
+        "cod_cuenta", "descripcion", "tipo", "imputable", "cuenta_padre", "fecha_mod",
+    )),
+    Tabla("cond_venta", ("cod_cond_vta",), (
+        "cod_cond_vta", "descripcion", "dias_plazo", "desc_pronto_pago_pct", "dias_pronto_pago",
+        "fecha_mod",
+    )),
+    Tabla("cond_compra", ("cod_cond_cpa",), (
+        "cod_cond_cpa", "descripcion", "dias_plazo", "fecha_mod",
+    )),
+    Tabla("vendedores", ("cod_vendedor",), (
+        "cod_vendedor", "nombre", "zona", "comision_pct", "activo", "fecha_mod",
+    )),
+    Tabla("tes_cuentas", ("cod_cta_tes",), (
+        "cod_cta_tes", "descripcion", "tipo", "cod_cuenta", "fecha_mod",
+    )),
+    Tabla("medios_pago", ("cod_medio",), (
+        "cod_medio", "descripcion", "tipo", "dias_acreditacion", "cod_cuenta", "fecha_mod",
+    )),
+    Tabla("cli_maestro", ("cod_cli",), (
+        "cod_cli", "razon_social", "cuit", "domicilio", "localidad", "provincia", "email",
+        "cond_iva", "cod_cond_vta", "cod_vendedor", "categoria", "limite_credito", "activo",
+        "fecha_alta", "fecha_baja", "fecha_mod",
+    )),
+    Tabla("prv_maestro", ("cod_prov",), (
+        "cod_prov", "razon_social", "cuit", "provincia", "rubro", "cod_cond_cpa", "email",
+        "activo", "fecha_alta", "fecha_mod",
+    )),
+    Tabla("art_maestro", ("cod_art",), (
+        "cod_art", "descripcion", "rubro", "unidad", "alicuota_iva", "precio_lista", "costo",
+        "cod_prov_habitual", "stock_minimo", "activo", "fecha_mod",
+    )),
+    Tabla("vta_cabecera", ("nro_comp",), (
+        "nro_comp", "tipo_comp", "cod_cli", "cod_vendedor", "cod_cond_vta", "fecha_emision",
+        "fecha_vto", "neto", "iva", "total", "nro_comp_asoc", "anulado", "fecha_mod",
+    )),
+    Tabla("vta_detalle", ("nro_comp", "renglon",), (
+        "nro_comp", "renglon", "cod_art", "cod_dep", "cantidad", "precio_unit", "bonif_pct",
+        "costo_unit", "fecha_mod",
+    )),
+    Tabla("cc_movimientos", ("id_mov",), (
+        "id_mov", "cod_cli", "fecha", "tipo_mov", "nro_comp", "importe", "fecha_vto", "fecha_mod",
+    )),
+    Tabla("cpa_cabecera", ("id_cpa",), (
+        "id_cpa", "cod_prov", "tipo_comp", "nro_comp", "cod_cond_cpa", "fecha_emision",
+        "fecha_vto", "neto", "iva", "total", "anulado", "fecha_mod",
+    )),
+    Tabla("cpa_detalle", ("id_cpa", "renglon",), (
+        "id_cpa", "renglon", "cod_art", "cod_dep", "cantidad", "costo_unit", "fecha_mod",
+    )),
+    Tabla("cc_prv_movimientos", ("id_mov",), (
+        "id_mov", "cod_prov", "fecha", "tipo_mov", "nro_comp", "importe", "fecha_vto",
+        "fecha_mod",
+    )),
+    Tabla("tes_comprobantes", ("id_tes",), (
+        "id_tes", "tipo", "nro_comp", "fecha", "cod_cli", "cod_prov", "concepto", "importe",
+        "anulado", "fecha_mod",
+    )),
+    Tabla("tes_valores", ("id_tes", "renglon",), (
+        "id_tes", "renglon", "cod_medio", "cod_cta_tes", "importe", "nro_valor",
+        "fecha_acreditacion", "fecha_mod",
+    )),
+    Tabla("cnt_asientos", ("id_asiento",), (
+        "id_asiento", "fecha", "origen", "referencia", "descripcion", "fecha_mod",
+    )),
+    Tabla("cnt_asiento_lineas", ("id_asiento", "renglon",), (
+        "id_asiento", "renglon", "cod_cuenta", "debe", "haber", "fecha_mod",
+    )),
+    Tabla("stk_saldos", ("cod_art", "cod_dep",), (
+        "cod_art", "cod_dep", "cantidad", "fecha_mod",
+    )),
 )
+# fmt: on
 
 
 def _select(t: Tabla, completo: bool) -> sql.Composed:
@@ -200,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
             src.read_only = True
             for t in TABLAS:
                 n = cargar_tabla(src, dst, t, args.completo)
-                log.info("%-15s %7d filas", t.nombre, n)
+                log.info("%-20s %7d filas", t.nombre, n)
     except psycopg.Error as exc:
         log.error("Falló la carga: %s (sqlstate %s)", type(exc).__name__, exc.sqlstate)
         log.debug("Detalle", exc_info=True)

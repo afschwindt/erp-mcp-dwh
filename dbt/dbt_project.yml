@@ -14,11 +14,16 @@ flags:
 
 models:
   erp_dwh:
+    # Las descripciones se guardan como comentarios en la base: el servidor MCP
+    # las usa para describir los datos. mcp_reader solo puede leer.
+    +persist_docs:
+      relation: true
+      columns: true
+    +grants:
+      select: ["mcp_reader"]
     staging:
       +schema: staging
       +materialized: view
     marts:
       +schema: marts
       +materialized: table
-      +grants:
-        select: ["mcp_reader"]

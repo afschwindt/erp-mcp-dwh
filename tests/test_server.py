@@ -48,10 +48,33 @@ def test_todas_las_herramientas_son_de_solo_lectura():
         assert h.annotations.open_world_hint is False, h.name
 
 
-def test_ninguna_herramienta_acepta_sql():
+def test_solo_consultar_sql_recibe_sql():
     for h in herramientas():
         props = set(h.input_schema.get("properties", {}))
-        assert not props & {"sql", "query", "consulta", "tabla"}, h.name
+        if h.name == "consultar_sql":
+            assert props == {"sql", "limite"}
+        else:
+            assert not props & {"sql", "query", "consulta"}, h.name
+
+
+def test_consultar_sql_valida_antes_de_ejecutar(dwh, monkeypatch):
+    monkeypatch.setattr(server.ctx, "permitidas", frozenset({"dim_cliente"}), raising=False)
+    ejecutadas = []
+    monkeypatch.setattr(
+        dwh, "consultar_sql", lambda c, n: ejecutadas.append(c) or ([], [], False), raising=False
+    )
+    with pytest.raises(ToolError, match="permitida"):
+        llamar("consultar_sql", {"sql": "SELECT pg_read_file('/etc/passwd')"})
+    with pytest.raises(ToolError, match="Solo se permiten"):
+        llamar("consultar_sql", {"sql": "DELETE FROM dim_cliente"})
+    assert ejecutadas == []
+    llamar("consultar_sql", {"sql": "SELECT count(*) FROM dim_cliente;"})
+    assert ejecutadas == ["SELECT count(*) FROM dim_cliente"]
+
+
+def test_consultar_sql_limite_maximo(dwh):
+    with pytest.raises(ToolError):
+        llamar("consultar_sql", {"sql": "SELECT 1 FROM dim_cliente", "limite": 501})
 
 
 @pytest.mark.parametrize("cliente_id", ["C1", "c00001", "C00001; DROP TABLE x", "' OR 1=1 --"])
@@ -99,9 +122,9 @@ def test_las_agrupaciones_son_fragmentos_fijos():
         assert isinstance(join, sql.SQL)
 
 
-def test_las_consultas_solo_leen_marts():
+def test_el_servidor_no_escribe_ni_lee_raw():
     fuente = inspect.getsource(server)
-    for prohibido in ("raw.", "staging.", "INSERT", "UPDATE ", "DELETE", "DROP"):
+    for prohibido in ("raw.", "INSERT", "UPDATE ", "DELETE", "DROP"):
         assert prohibido not in fuente
 
 
