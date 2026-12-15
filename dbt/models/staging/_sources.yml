@@ -9,9 +9,23 @@ sources:
       warn_after: {count: 26, period: hour}
       error_after: {count: 50, period: hour}
     tables:
+      - name: cnt_plan_cuentas
+      - name: cond_venta
+      - name: cond_compra
+      - name: vendedores
+      - name: tes_cuentas
+      - name: medios_pago
       - name: cli_maestro
+      - name: prv_maestro
       - name: art_maestro
       - name: vta_cabecera
       - name: vta_detalle
       - name: cc_movimientos
+      - name: cpa_cabecera
+      - name: cpa_detalle
+      - name: cc_prv_movimientos
+      - name: tes_comprobantes
+      - name: tes_valores
+      - name: cnt_asientos
+      - name: cnt_asiento_lineas
       - name: stk_saldos

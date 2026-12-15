@@ -13,7 +13,11 @@ abiertos as (
         sum(pendiente) filter (where dias_vencido > 30)         as deuda_vencida_30,
         sum(pendiente) filter (where dias_vencido > 60)         as deuda_vencida_60,
         sum(pendiente) filter (where dias_vencido > 90)         as deuda_vencida_90,
-        max(dias_vencido)                                       as max_dias_vencido
+        max(dias_vencido)                                       as max_dias_vencido,
+        round(sum(pendiente * dias_desde_emision) / nullif(sum(pendiente), 0), 1)
+                                                                as dias_promedio_deuda,
+        round(sum(pendiente * dias_vencido) / nullif(sum(pendiente), 0), 1)
+                                                                as dias_promedio_vencido
     from {{ ref('fct_comprobantes_abiertos') }}
     group by cliente_id
 ),
@@ -43,6 +47,8 @@ select
     coalesce(a.deuda_vencida_60, 0)                          as deuda_vencida_60,
     coalesce(a.deuda_vencida_90, 0)                          as deuda_vencida_90,
     coalesce(a.max_dias_vencido, 0)                          as max_dias_vencido,
+    a.dias_promedio_deuda,
+    a.dias_promedio_vencido,
     s.ultimo_pago,
     coalesce(v.compras_12m, 0)                               as compras_12m,
     current_date                                             as fecha_calculo

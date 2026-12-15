@@ -10,6 +10,15 @@ updates:
       # Las versiones mayores rompen compatibilidad: se migran a mano.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: npm
+    directory: /demo-remota
+    schedule: {interval: weekly}
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}

@@ -1,0 +1,171 @@
+version: 2
+
+# Las descripciones se guardan como comentarios en PostgreSQL (persist_docs):
+# el servidor MCP las lee para explicarle a Claude qué hay en cada vista.
+
+models:
+  - name: stg_plan_cuentas
+    description: Plan de cuentas contable. Las cuentas imputables son las que reciben asientos.
+    columns:
+      - name: cuenta
+        description: Código de la cuenta, jerárquico (1.1.10 cuelga de 1.1)
+        data_tests: [unique, not_null]
+      - name: tipo
+        description: activo, pasivo, patrimonio neto, ingreso o egreso
+
+  - name: stg_condiciones_venta
+    description: Condiciones de venta (plazo de pago y descuento por pronto pago).
+    columns:
+      - name: condicion_venta_id
+        data_tests: [unique, not_null]
+      - name: dias_plazo
+        description: Días entre la emisión de la factura y su vencimiento
+
+  - name: stg_condiciones_compra
+    description: Condiciones de compra acordadas con proveedores.
+    columns:
+      - name: condicion_compra_id
+        data_tests: [unique, not_null]
+
+  - name: stg_vendedores
+    description: Vendedores, su zona y porcentaje de comisión sobre ventas netas.
+    columns:
+      - name: vendedor_id
+        data_tests: [unique, not_null]
+
+  - name: stg_cuentas_tesoreria
+    description: Cajas, cuentas bancarias y carteras de valores, con su cuenta contable.
+    columns:
+      - name: cuenta_tesoreria_id
+        data_tests: [unique, not_null]
+
+  - name: stg_medios_pago
+    description: Medios de pago y cobro (efectivo, transferencia, cheque, echeq, retenciones).
+    columns:
+      - name: medio_pago_id
+        data_tests: [unique, not_null]
+      - name: dias_acreditacion
+        description: Días habituales hasta que el valor se acredita en banco
+
+  - name: stg_clientes
+    description: Maestro de clientes.
+    columns:
+      - name: cliente_id
+        data_tests: [unique, not_null]
+      - name: cuit
+        description: CUIT ficticio (dígito verificador inválido a propósito)
+      - name: categoria
+        description: A, B o C según el volumen de compras
+      - name: limite_credito
+        description: Límite de crédito en pesos para la cuenta corriente
+      - name: condicion_venta_id
+        data_tests:
+          - relationships: {arguments: {to: ref('stg_condiciones_venta'), field: condicion_venta_id}}
+      - name: vendedor_id
+        data_tests:
+          - relationships: {arguments: {to: ref('stg_vendedores'), field: vendedor_id}}
+
+  - name: stg_proveedores
+    description: Maestro de proveedores.
+    columns:
+      - name: proveedor_id
+        data_tests: [unique, not_null]
+      - name: rubro
+        description: Rubro de artículos que provee
+
+  - name: stg_articulos
+    description: Maestro de artículos con precio de lista y costo de reposición.
+    columns:
+      - name: articulo_id
+        data_tests: [unique, not_null]
+      - name: costo
+        description: Costo de reposición unitario, sin IVA
+      - name: precio_lista
+        description: Precio de venta unitario, sin IVA
+
+  - name: stg_ventas_comprobantes
+    description: Cabecera de facturas y notas de crédito de venta. Importes en pesos.
+    columns:
+      - name: comprobante
+        data_tests: [unique, not_null]
+      - name: neto
+        description: Importe neto de IVA
+      - name: total
+        description: Neto más IVA
+      - name: comprobante_asociado
+        description: En notas de crédito, la factura que ajustan
+
+  - name: stg_ventas_items
+    description: Renglones de facturas de venta (las notas de crédito no tienen detalle).
+    columns:
+      - name: precio_unitario
+        description: Precio unitario sin IVA, antes de la bonificación
+      - name: costo_unitario
+        description: Costo unitario al momento de la venta
+
+  - name: stg_cc_clientes
+    description: >-
+      Cuenta corriente de clientes. Importe positivo = debe del cliente (factura);
+      negativo = haber (recibo o nota de crédito).
+    columns:
+      - name: movimiento_id
+        data_tests: [unique, not_null]
+      - name: tipo
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["factura", "nota de crédito", "recibo"]
+
+  - name: stg_compras_comprobantes
+    description: Cabecera de facturas y notas de crédito de proveedores.
+    columns:
+      - name: compra_id
+        data_tests: [unique, not_null]
+      - name: comprobante
+        description: Número del comprobante del proveedor (se repite entre proveedores)
+
+  - name: stg_compras_items
+    description: Renglones de facturas de compra.
+
+  - name: stg_cc_proveedores
+    description: >-
+      Cuenta corriente de proveedores. Importe positivo = lo que se le debe (factura);
+      negativo = pagos y notas de crédito.
+    columns:
+      - name: movimiento_id
+        data_tests: [unique, not_null]
+
+  - name: stg_tesoreria_comprobantes
+    description: >-
+      Comprobantes de tesorería: recibos de cobranza, órdenes de pago, depósitos,
+      transferencias entre cuentas, gastos e impuestos.
+    columns:
+      - name: tesoreria_id
+        data_tests: [unique, not_null]
+
+  - name: stg_tesoreria_valores
+    description: >-
+      Valores de cada comprobante de tesorería: medio de pago, caja o banco de destino
+      (o de origen en pagos) e importe. Cheques y echeqs tienen fecha de acreditación.
+    columns:
+      - name: tesoreria_id
+        data_tests:
+          - relationships: {arguments: {to: ref('stg_tesoreria_comprobantes'), field: tesoreria_id}}
+
+  - name: stg_asientos
+    description: Cabecera de asientos contables, generados automáticamente por cada operación.
+    columns:
+      - name: asiento_id
+        data_tests: [unique, not_null]
+      - name: referencia
+        description: Comprobante que originó el asiento
+
+  - name: stg_asiento_lineas
+    description: Líneas de los asientos (cuenta, debe y haber).
+    columns:
+      - name: cuenta
+        data_tests:
+          - relationships: {arguments: {to: ref('stg_plan_cuentas'), field: cuenta}}
+
+  - name: stg_stock
+    description: Stock actual por artículo y depósito.

@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+datos.sql
+*.sqlite
+.dev.vars*

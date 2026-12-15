@@ -27,8 +27,8 @@ def conn(mcp_cfg):
         yield c
 
 
-@pytest.mark.parametrize("tabla", ["raw.cli_maestro", "raw._watermarks", "staging.stg_clientes"])
-def test_el_rol_del_servidor_no_ve_raw_ni_staging(conn, tabla):
+@pytest.mark.parametrize("tabla", ["raw.cli_maestro", "raw._watermarks", "raw.cnt_asientos"])
+def test_el_rol_del_servidor_no_ve_raw(conn, tabla):
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute(f"SELECT 1 FROM {tabla} LIMIT 1")  # noqa: S608 - nombres fijos del test
 
@@ -43,6 +43,36 @@ def test_el_rol_del_servidor_no_puede_escribir(conn):
 def test_el_rol_del_servidor_tiene_timeout(conn):
     with pytest.raises(psycopg.errors.QueryCanceled):
         conn.execute("SELECT pg_sleep(10)")
+
+
+def test_el_rol_del_servidor_lee_staging_y_marts(conn):
+    assert conn.execute("SELECT count(*) FROM staging.stg_asiento_lineas").fetchone()[0] > 0
+
+
+def test_contabilidad_balancea(conn):
+    debe, haber = conn.execute(
+        "SELECT sum(debe), sum(haber) FROM marts.fct_libro_diario"
+    ).fetchone()
+    assert debe == haber
+
+
+def test_consultar_sql_contra_la_base(mcp_cfg):
+    from erpdemo import server
+    from erpdemo.db import Dwh
+    from erpdemo.policy import cargar_politica
+
+    server.ctx.dwh = Dwh(mcp_cfg)
+    server.ctx.politica = cargar_politica()
+    server.ctx.permitidas = None
+    res = asyncio.run(
+        server.mcp.call_tool(
+            "consultar_sql",
+            {
+                "sql": "SELECT tipo, count(*) AS n FROM stg_tesoreria_comprobantes GROUP BY 1",
+            },
+        )
+    )
+    assert "recibo" in str(res)
 
 
 def test_marts_con_datos(conn):
